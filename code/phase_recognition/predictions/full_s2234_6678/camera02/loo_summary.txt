@@ -1,0 +1,50 @@
+==============================================================================
+LEAVE-ONE-OUT CV — vitrectomy phase recognition
+==============================================================================
+
+Per-fold accuracy:
+  fold 0  acc=0.7461   (2028 frames)
+  fold 1  acc=0.7412   (1967 frames)
+  fold 2  acc=0.5073   (1837 frames)
+  fold 3  acc=0.4157   (1749 frames)
+  fold 4  acc=0.9268   (2364 frames)
+  fold 5  acc=0.7052   (2276 frames)
+  fold 6  acc=0.8440   (1891 frames)
+  fold 7  acc=0.6778   (2405 frames)
+
+  mean fold accuracy : 0.6955  (sample std 0.1666)
+  pooled frame accuracy: 0.7055  (16517 frames over all folds)
+
+Segmental metrics (Lea et al. 2017):
+   fold    Edit   F1@10   F1@25   F1@50
+      0   29.41   45.45   45.45   36.36
+      1    5.88    8.89    6.67    6.67
+      2   16.00   20.00   20.00   20.00
+      3   42.86   33.33   33.33   33.33
+      4   27.78   43.48   43.48   43.48
+      5    6.33    9.52    9.52    9.52
+      6   10.00   14.55   14.55   14.55
+      7   44.44   57.14   42.86   42.86
+   mean   22.84   29.05   26.98   25.85
+    std   15.62   18.38   16.15   14.94
+
+Pooled confusion matrix (rows = true, cols = predicted):
+                Room_Prep  Patient_En  Sterile_Dr  Microsurge   Emergence   total
+   Room_Prep         1358          20         152           0         222    1752
+Patient_Entry          210        1245         668           0         783    2906
+Sterile_Draping            0         107        2437         190        1312    4046
+Microsurgery            0           0         227        4959         605    5791
+   Emergence            9           0         275          85        1653    2022
+
+Per-class precision / recall / f1 (pooled):
+                 precision    recall  f1-score   support
+
+      Room_Prep      0.861     0.775     0.816      1752
+  Patient_Entry      0.907     0.428     0.582      2906
+Sterile_Draping      0.648     0.602     0.624      4046
+   Microsurgery      0.947     0.856     0.900      5791
+      Emergence      0.361     0.818     0.501      2022
+
+       accuracy                          0.705     16517
+      macro avg      0.745     0.696     0.685     16517
+   weighted avg      0.786     0.705     0.719     16517

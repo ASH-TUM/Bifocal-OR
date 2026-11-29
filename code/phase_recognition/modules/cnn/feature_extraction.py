@@ -106,13 +106,14 @@ class FeatureExtraction(LightningModule):
             pickle.dump([stems, p_phases, labels], f)
 
         n = len(labels)
-        if n > 0:
-            preds = np.argmax(p_phases, axis=1)
-            acc = float(np.mean(labels == preds))
+        valid = labels >= 0
+        if valid.any():
+            preds = np.argmax(p_phases[valid], axis=1)
+            acc = float(np.mean(labels[valid] == preds))
         else:
             acc = 0.0
         self.test_acc_per_video[vid_index] = acc
-        print(f"video {vid_index:>4d} | {n:>5d} frames | acc: {acc:.4f} | {save_path}")
+        print(f"video {vid_index:>4d} | {n:>5d} frames ({int(valid.sum())} labeled) | acc: {acc:.4f} | {save_path}")
 
     def test_step(self, batch, batch_idx):
         x, y_phase, (vid_idx, img_name) = batch
@@ -121,7 +122,9 @@ class FeatureExtraction(LightningModule):
         with torch.no_grad():
             stem, y_hat = self.forward(x)
 
-        self.test_acc_phase(y_hat, y_phase)
+        valid_mask = y_phase >= 0
+        if valid_mask.any():
+            self.test_acc_phase(y_hat[valid_mask], y_phase[valid_mask])
 
         vid_idxs, indexes = np.unique(vid_idx_raw, return_index=True)
         vid_idxs = [int(v) for v in vid_idxs]
@@ -151,6 +154,9 @@ class FeatureExtraction(LightningModule):
 
         if (batch_idx + 1) * self.params.batch_size >= self.len_test_data:
             self.save_to_drive(self.current_video_idx)
+            self.current_stems = []
+            self.current_phase_labels = []
+            self.current_p_phases = []
             print("Feature extraction complete.")
 
     def test_epoch_end(self, outputs):

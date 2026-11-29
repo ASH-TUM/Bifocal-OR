@@ -19,6 +19,7 @@
 #   bash run_expAB.sh camera01 camera03        # camera subset
 #   bash run_expAB.sh -- 0 3 7                 # only those folds
 #   bash run_expAB.sh camera03 -- 0 3          # both
+#   SEED1=2234 SEED2=6678 OUTPUTS=outputs_s2 bash run_expAB.sh   # other seed pair
 #
 # Output:
 #   outputs/expAB_loo_cv_<camera>/

@@ -33,6 +33,10 @@ PICKLE_FOLDER="vitrectomy_pickle_export"   # must match pickle_export_folder in 
 POOL="${POOL:-}"
 VAL_SIZE="${VAL_SIZE:-2}"
 OOD_VIDEO="${OOD_VIDEO:-}"
+# SEED1 / SEED2: base seeds for Stage 1 / Stage 2, passed as --seed (default: the
+# configs' seeds, 1234 / 5678). The per-fold seed is still base + test_fold.
+SEED1="${SEED1:-}"
+SEED2="${SEED2:-}"
 
 mkdir -p "$RESULTS"
 cd "$ROOT"
@@ -59,6 +63,7 @@ fi
 echo "=============================================================="
 echo " LOO-CV  |  camera: $CAMERA  |  folds: ${FOLDS[*]}"
 echo " pool     : ${POOL:-(all)}    val_size: $VAL_SIZE   OOD video: ${OOD_VIDEO:-(none)}"
+echo " seeds    : stage 1 ${SEED1:-from config}, stage 2 ${SEED2:-from config}"
 echo " python   : $PY"
 echo " results  : $RESULTS"
 echo " started  : $(date -Is)"
@@ -84,6 +89,7 @@ for k in "${FOLDS[@]}"; do
   # ---- Stage 1: CNN training + feature extraction ----
   echo "[fold $k] $(date -Is)  Stage 1: CNN feature extraction (camera=$CAMERA) ..."
   S1_EXTRA=(--test_fold "$k" --camera "$CAMERA" --val_size "$VAL_SIZE")
+  [ -n "$SEED1" ] && S1_EXTRA+=(--seed "$SEED1")
   [ -n "$POOL" ] && S1_EXTRA+=(--pool "$POOL")
   "$PY" train.py -c "$CFG1" "${S1_EXTRA[@]}" 2>&1 | tee "$LOG1"
   if [ "${PIPESTATUS[0]}" -ne 0 ]; then
@@ -102,6 +108,7 @@ for k in "${FOLDS[@]}"; do
   # ---- Stage 2: MS-TCN training ----
   echo "[fold $k] $(date -Is)  Stage 2: MS-TCN training (camera=$CAMERA) ..."
   S2_EXTRA=(--test_fold "$k" --data_root "$FEAT" --camera "$CAMERA" --val_size "$VAL_SIZE")
+  [ -n "$SEED2" ] && S2_EXTRA+=(--seed "$SEED2")
   [ -n "$POOL" ] && S2_EXTRA+=(--pool "$POOL")
   "$PY" train.py -c "$CFG2" "${S2_EXTRA[@]}" 2>&1 | tee "$LOG2"
   if [ "${PIPESTATUS[0]}" -ne 0 ]; then
