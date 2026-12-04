@@ -872,7 +872,7 @@ layout of the raw capture:
 ```
 data/raw/rec_*_Run_<n>/export_full/color/color_<frame>_<camera>.jpg
 data/raw/rec_*_Run_<n>/export_full/tables_timestamps.arrow   # capture time of every frame
-annotations/annotations_<n>.csv         # phase_id,phase_name,start_sec,end_sec
+annotations/run01.csv..run09.csv        # phase_id,phase,start_s,end_s,duration_s (published HF labels)
 ```
 
 The dataset stores the RGB frames of each run and room camera as one `.tar`
