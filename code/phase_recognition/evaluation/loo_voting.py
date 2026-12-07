@@ -337,7 +337,13 @@ def static_collect_pooled(root, cams, mode, weights_map=None):
                 rows.append((c, d["y_true"], d["y_pred"], d.get("y_soft")))
         if not rows:
             continue
-        yt = rows[0][1]
+        yt = np.asarray(rows[0][1])
+        for r in rows[1:]:
+            if not np.array_equal(yt, np.asarray(r[1])):
+                raise ValueError(
+                    f"Label mismatch across cameras on fold {k}: "
+                    f"{rows[0][0]} (n={len(yt)}) vs {r[0]} (n={len(r[1])})"
+                )
         w = [weights_map[r[0]] for r in rows] if weights_map is not None else None
         if mode == "soft":
             yp = soft_vote([r[3] for r in rows], w)
@@ -382,21 +388,25 @@ def cmd_static(args):
         else:
             print(f"   {cam:<10s}        -          -         -   no folds")
 
-    weights = {c: single[c]["acc"] for c in cameras if c in single}
+    use_weighted = getattr(args, "weighted", False)
+    weights = {c: single[c]["acc"] for c in cameras if c in single} if use_weighted else None
 
     print()
     print(f" Ensembles across all {len(cameras)} cameras:")
     for mode, label in [("hard", "hard vote"), ("soft", "soft vote")]:
         m = static_collect_pooled(root, cameras, mode)
-        mw = static_collect_pooled(root, cameras, mode, weights)
-        if m and mw:
+        if m:
             print(f"   {label + ' uniform':<24s}"
                   f"acc={m['acc']:.4f}   macroF1={m['macro_f1']:.4f}")
-            print(f"   {label + ' weighted':<24s}"
-                  f"acc={mw['acc']:.4f}   macroF1={mw['macro_f1']:.4f}")
+        if use_weighted:
+            mw = static_collect_pooled(root, cameras, mode, weights)
+            if mw:
+                print(f"   {label + ' weighted*':<24s}"
+                      f"acc={mw['acc']:.4f}   macroF1={mw['macro_f1']:.4f}")
 
+    w_tag = "weighted (in-sample pooled acc)" if use_weighted else "uniform"
     print()
-    print(" Top-8 camera subsets (soft, weighted, by macro F1):")
+    print(f" Top-8 camera subsets (soft, {w_tag}, by macro F1):")
     results = []
     for r in range(2, len(cameras) + 1):
         for sub in combinations(cameras, r):
@@ -422,11 +432,12 @@ def cmd_static(args):
     lines.append("")
     lines.append(" Ensembles:")
     lines.append(f"   hard vote uniform  : {static_collect_pooled(root, cameras, 'hard')}")
-    lines.append(f"   hard vote weighted : {static_collect_pooled(root, cameras, 'hard', weights)}")
     lines.append(f"   soft vote uniform  : {static_collect_pooled(root, cameras, 'soft')}")
-    lines.append(f"   soft vote weighted : {static_collect_pooled(root, cameras, 'soft', weights)}")
+    if use_weighted:
+        lines.append(f"   hard vote weighted : {static_collect_pooled(root, cameras, 'hard', weights)}")
+        lines.append(f"   soft vote weighted : {static_collect_pooled(root, cameras, 'soft', weights)}")
     lines.append("")
-    lines.append(" Top subsets (soft, weighted, by macro F1):")
+    lines.append(f" Top subsets (soft, {w_tag}, by macro F1):")
     for sub, a, f in results[:10]:
         lines.append(f"   {'+'.join(c[-2:] for c in sub):<22s} acc={a:.4f}  macroF1={f:.4f}")
     out_txt.write_text("\n".join(lines) + "\n")
@@ -443,12 +454,13 @@ def cmd_static(args):
         soft_35 = static_collect_pooled(root, ["camera03", "camera05"], "soft", weights)
         best_single_cam = max(single, key=lambda c: single[c]["acc"])
         bs = single[best_single_cam]
+        w_short = "weighted" if use_weighted else "uniform"
 
         bars = [
             ("best single\n" + best_single_cam, bs["acc"], "#1f77b4"),
-            ("hard vote\nweighted (5)", hard5_w["acc"], "#2ca02c"),
+            (f"hard vote\n{w_short} (5)", hard5_w["acc"], "#2ca02c"),
             ("hard vote\n01+03+05", hard_135["acc"], "#17becf"),
-            ("soft vote\nweighted (5)", soft5_w["acc"], "#9467bd"),
+            (f"soft vote\n{w_short} (5)", soft5_w["acc"], "#9467bd"),
             ("soft vote\n01+03+05", soft_135["acc"], "#e377c2"),
             ("soft vote\n03+05", soft_35["acc"], "#d62728"),
         ]
@@ -531,7 +543,14 @@ def cmd_dynamic(args):
                 if d is None or "y_soft" not in d:
                     continue
                 per_cam_soft[cam] = np.asarray(d["y_soft"])
-                yt = np.asarray(d["y_true"])
+                cur_yt = np.asarray(d["y_true"])
+                if yt is None:
+                    yt = cur_yt
+                elif not np.array_equal(yt, cur_yt):
+                    raise ValueError(
+                        f"Label mismatch across cameras on fold {k}: "
+                        f"len {len(yt)} vs {cam} len {len(cur_yt)}"
+                    )
             if not per_cam_soft or yt is None:
                 continue
             yp, sel, _ = dynamic_top_k_vote(per_cam_soft, w, k=args.k)
@@ -884,7 +903,14 @@ def per_fold_predictions(root, pattern, cameras, fold, ood):
         if d is None or "y_soft" not in d:
             continue
         softs[cam] = np.asarray(d["y_soft"])
-        yt = np.asarray(d["y_true"])
+        cur_yt = np.asarray(d["y_true"])
+        if yt is None:
+            yt = cur_yt
+        elif not np.array_equal(yt, cur_yt):
+            raise ValueError(
+                f"Label mismatch across cameras on fold {fold}: "
+                f"len {len(yt)} vs {cam} len {len(cur_yt)}"
+            )
     return yt, softs
 
 
@@ -908,6 +934,9 @@ def cmd_dropout(args):
             yt = np.concatenate(yts); yp = np.concatenate(yps)
             cam_pool[cam] = float((yt == yp).mean())
 
+    use_weighted = getattr(args, "weighted", False)
+    vote_weights = cam_pool if use_weighted else None
+
     say("=" * 78)
     say(" SENSOR DROPOUT ROBUSTNESS")
     if args.ood:
@@ -916,7 +945,8 @@ def cmd_dropout(args):
     say("")
     say(f"  cameras: {args.cameras}")
     say(f"  folds  : {args.folds}")
-    say("  per-camera pooled (used as soft-vote weights):")
+    say(f"  weights: {'per-camera pooled acc (--weighted, in-sample)' if use_weighted else 'uniform (default, label-free)'}")
+    say("  per-camera pooled (reference):")
     for c, a in cam_pool.items():
         say(f"     {c}: {a:.4f}")
     say("")
@@ -931,14 +961,14 @@ def cmd_dropout(args):
         yt, softs = per_fold_predictions(root, args.pattern, args.cameras, k, args.ood)
         if yt is None or len(softs) < 3:
             continue
-        full_pred = confidence_soft_vote(softs, weights=cam_pool)
+        full_pred = confidence_soft_vote(softs, weights=vote_weights)
         full_acc = float((full_pred == yt).mean())
 
         entropies = {c: softmax_entropy(s).mean() for c, s in softs.items()}
         confident_order = sorted(entropies, key=entropies.get)
         drop = sorted(confident_order[:2])
         remain = {c: s for c, s in softs.items() if c not in drop}
-        drop_pred = confidence_soft_vote(remain, weights=cam_pool)
+        drop_pred = confidence_soft_vote(remain, weights=vote_weights)
         drop_acc = float((drop_pred == yt).mean())
 
         label = RUN_LABELS.get(k, f"video_{k}")
@@ -969,7 +999,7 @@ def cmd_dropout(args):
             yt, softs = per_fold_predictions(root, args.pattern, keep, k, args.ood)
             if yt is None or not softs:
                 continue
-            yp = confidence_soft_vote(softs, weights=cam_pool)
+            yp = confidence_soft_vote(softs, weights=vote_weights)
             yts.append(yt); yps.append(yp)
         if yts:
             yt = np.concatenate(yts); yp = np.concatenate(yps)
@@ -1013,6 +1043,8 @@ def main():
     p = sub.add_parser("static", help="Exp 3 — hard vs soft vote, brute-force subsets.")
     p.add_argument("--root", default="outputs", type=str)
     p.add_argument("--cameras", nargs="+", default=DEFAULT_CAMERAS)
+    p.add_argument("--weighted", action="store_true",
+                   help="Weight cameras by in-sample pooled accuracy (legacy; default is uniform).")
     p.set_defaults(func=cmd_static)
 
     p = sub.add_parser("dynamic", help="Exp 4 — entropy-ranked top-k vote.")
@@ -1050,6 +1082,8 @@ def main():
     p.add_argument("--cameras", nargs="+", default=DEFAULT_CAMERAS)
     p.add_argument("--folds", nargs="+", type=int, default=list(range(9)))
     p.add_argument("--ood", action="store_true")
+    p.add_argument("--weighted", action="store_true",
+                   help="Weight cameras by in-sample pooled accuracy (legacy; default is uniform).")
     p.set_defaults(func=cmd_dropout)
 
     args = ap.parse_args()

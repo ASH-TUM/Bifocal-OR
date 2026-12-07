@@ -1,0 +1,6 @@
+phase_id,phase,start_s,end_s,duration_s
+0,Room_Prep,88.2,286.4,198.2
+1,Patient_Entry,286.4,605.0,318.6
+2,Sterile_Draping,605.0,1102.4,497.4
+3,Microsurgery,1102.4,2238.7,1136.3
+4,Emergence,2238.7,2497.3,258.6

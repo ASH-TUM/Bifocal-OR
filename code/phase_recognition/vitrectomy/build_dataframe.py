@@ -38,15 +38,15 @@ DEFAULT_OUT_DIR = REPO_ROOT / "data" / "vitrectomy" / "dataframes"
 
 # Format: (folder_name, video_idx, annotation_csv_filename)
 RUNS = [
-    ("rec_12-03-2026_11-25_Run_1", 0, "annotations_1.csv"),
-    ("rec_12-03-2026_12-40_Run_2", 1, "annotations_2.csv"),
-    ("rec_12-03-2026_14-02_Run_3", 2, "annotations_3.csv"),
-    ("rec_12-03-2026_14-52_Run_4", 3, "annotations_4.csv"),
-    ("rec_13-03-2026_09-32_Run_5", 4, "annotations_5.csv"),
-    ("rec_13-03-2026_10-42_Run_6", 5, "annotations_6.csv"),
-    ("rec_13-03-2026_13-26_Run_7", 6, "annotations_7.csv"),
-    ("rec_13-03-2026_14-19_Run_8", 7, "annotations_8.csv"),
-    ("rec_13-03-2026_15-37_Run_9", 8, "annotations_9.csv"),
+    ("rec_12-03-2026_11-25_Run_1", 0, "run01.csv"),
+    ("rec_12-03-2026_12-40_Run_2", 1, "run02.csv"),
+    ("rec_12-03-2026_14-02_Run_3", 2, "run03.csv"),
+    ("rec_12-03-2026_14-52_Run_4", 3, "run04.csv"),
+    ("rec_13-03-2026_09-32_Run_5", 4, "run05.csv"),
+    ("rec_13-03-2026_10-42_Run_6", 5, "run06.csv"),
+    ("rec_13-03-2026_13-26_Run_7", 6, "run07.csv"),
+    ("rec_13-03-2026_14-19_Run_8", 7, "run08.csv"),
+    ("rec_13-03-2026_15-37_Run_9", 8, "run09.csv"),
 ]
 
 
@@ -61,6 +61,20 @@ def frame_times(export_dir, camera):
     out = np.full(fr.max() + 1, np.nan)
     out[fr] = (ns - ns.min()) / 1e9
     return out
+
+
+def load_annotations(ann_root, ann_csv, vid_idx):
+    """Load published HF phase CSV (run01.csv..run09.csv: start_s/end_s) or
+    legacy annotations_<n>.csv (start_sec/end_sec), normalizing columns to start_sec/end_sec."""
+    path = ann_root / ann_csv
+    if not path.exists():
+        legacy = ann_root / f"annotations_{vid_idx + 1}.csv"
+        if legacy.exists():
+            path = legacy
+    df = pd.read_csv(path)
+    if "start_sec" not in df.columns and "start_s" in df.columns:
+        df = df.rename(columns={"start_s": "start_sec", "end_s": "end_sec"})
+    return df
 
 
 def label_at(times, ann_df):
@@ -106,7 +120,7 @@ def build(camera, dataset_root, ann_root, out_dir, sampling="second"):
             continue
 
         times = frame_times(export_dir, camera)
-        ann_df = pd.read_csv(ann_root / ann_csv)
+        ann_df = load_annotations(ann_root, ann_csv, vid_idx)
         classes = label_at(times, ann_df)
         frame_numbers = np.array(sorted(n for n in jpgs if n < len(times)))
         keep = select_frames(frame_numbers, times, sampling)
@@ -152,7 +166,7 @@ def main():
     ap.add_argument("--dataset-root", default=str(DEFAULT_DATASET_ROOT),
                     help="Path holding the rec_*/export_full/{color,tables_timestamps.arrow} trees")
     ap.add_argument("--ann-root", default=str(DEFAULT_ANN_ROOT),
-                    help="Folder containing annotations_<n>.csv")
+                    help="Folder containing run01.csv..run09.csv (or legacy annotations_<n>.csv)")
     ap.add_argument("--out-dir", default=str(DEFAULT_OUT_DIR),
                     help="Where to write vitrectomy_1fps_<camera>.pkl")
     ap.add_argument("--sampling", choices=["second", "step8"], default="second",
